@@ -14,7 +14,7 @@ Nothing is installed on the server, and other players need nothing to see it wor
 
 | | |
 | --- | --- |
-| Minecraft | 26.2 |
+| Minecraft | 26.3 |
 | Fabric Loader | 0.19.5 or newer |
 | [Fabric API](https://modrinth.com/mod/fabric-api) | required |
 | Java | 25 |
@@ -23,7 +23,7 @@ Client only. Putting the jar on a server does nothing.
 
 ## Installing
 
-1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.2.
+1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.3.
 2. Drop [Fabric API](https://modrinth.com/mod/fabric-api) into your `mods` folder.
 3. Drop `macromod-1.0.0.jar` in next to it.
 4. Launch the game with the Fabric profile.

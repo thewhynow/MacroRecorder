@@ -1,6 +1,6 @@
 # Contributing to MacroRecorder
 
-A client-side Fabric mod for Minecraft 26.2 that records per-tick input and replays it.
+A client-side Fabric mod for Minecraft 26.3 that records per-tick input and replays it.
 Mod id `macromod`, package `com.thewhynow.macromod`, client-only (`"environment": "client"`).
 
 ## Getting set up
@@ -15,9 +15,9 @@ Requires **JDK 25**. Versions live in `gradle.properties`; check
 
 | | |
 | --- | --- |
-| Minecraft | 26.2 |
-| Fabric Loader | 0.19.5 |
-| Fabric API | 0.160.0+26.2 |
+| Minecraft | 26.3 |
+| Fabric Loader | 0.20.1 |
+| Fabric API | 0.169.0+26.3 |
 | Loom | 1.17-SNAPSHOT (plugin id `net.fabricmc.fabric-loom`) |
 | Gradle | 9.5.1 · Java 25 |
 
@@ -36,7 +36,7 @@ Most tutorials and Stack Overflow answers you will find are written for 1.21 and
 the wrong path. When in doubt about an API, read the real jar:
 
 ```bash
-javap -cp ~/.gradle/caches/fabric-loom/26.2/minecraft-client.jar net.minecraft.client.KeyMapping
+javap -cp ~/.gradle/caches/fabric-loom/26.3/minecraft-client.jar net.minecraft.client.KeyMapping
 ```
 
 ## Layout
