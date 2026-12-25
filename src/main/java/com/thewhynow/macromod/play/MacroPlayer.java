@@ -2,6 +2,7 @@ package com.thewhynow.macromod.play;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.thewhynow.macromod.macro.Macro;
+import com.thewhynow.macromod.macro.MacroStorage;
 import com.thewhynow.macromod.macro.TrackedKeys;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.ChatFormatting;
@@ -17,6 +18,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
@@ -48,17 +50,32 @@ public final class MacroPlayer {
 	private final Set<String> heldActions = new HashSet<>();
 	private final Deque<Macro.ScreenEvent> pendingScreen = new ArrayDeque<>();
 	private int runsLeft;
+	/** A call from the current frame, entered once that tick's input has been delivered. */
+	private Macro.Call pendingCall;
+	private Macro.Equip pendingEquip;
+	private EquipTask equipTask;
+	/** The macros waiting for the current one to return, innermost first. */
+	private final Deque<Caller> callers = new ArrayDeque<>();
 	private int waited;
 	private Screen lastClickScreen;
 	private int lastClickButton;
 	private int lastClickTick;
 
+	private record Caller(Macro macro, String name, int tick, int frameIndex, int runsLeft) {
+	}
+
 	public boolean isPlaying() {
 		return macro != null;
 	}
 
+	/** The macro that was asked to play, not whatever it has called into. */
 	public String currentName() {
-		return name;
+		return callers.isEmpty() ? name : callers.peekLast().name();
+	}
+
+	/** True if {@code other} is playing now or is waiting for a call to return. */
+	public boolean isUsing(String other) {
+		return isPlaying() && (other.equals(name) || callers.stream().anyMatch(c -> c.name().equals(other)));
 	}
 
 	public void start(String name, Macro macro, boolean applyLook, int times) {
@@ -66,7 +83,14 @@ public final class MacroPlayer {
 		this.name = name;
 		this.applyLook = applyLook;
 		this.runsLeft = times;
+		this.callers.clear();
 		rewind();
+	}
+
+	/** Runs a single equip step on its own, outside any saved macro. */
+	public void equip(Macro.Equip equip) {
+		Macro.Frame frame = new Macro.Frame(0, null, null, null, null, null, null, null, null, equip);
+		start("(equip)", new Macro(Macro.CURRENT_VERSION, null, 0, false, List.of(frame)), false, 1);
 	}
 
 	private void rewind() {
@@ -78,6 +102,9 @@ public final class MacroPlayer {
 		this.pendingScreen.clear();
 		this.waited = 0;
 		this.lastClickScreen = null;
+		this.pendingCall = null;
+		this.pendingEquip = null;
+		this.equipTask = null;
 	}
 
 	/** Stops playback and releases every key playback may have forced down. */
@@ -90,6 +117,10 @@ public final class MacroPlayer {
 		heldActions.clear();
 		pendingScreen.clear();
 		lastClickScreen = null;
+		pendingCall = null;
+		pendingEquip = null;
+		equipTask = null;
+		callers.clear();
 
 		Minecraft client = Minecraft.getInstance();
 
@@ -110,9 +141,22 @@ public final class MacroPlayer {
 			return;
 		}
 
+		// The macro's clock stands still while an item is being fetched.
+		if (equipTask != null) {
+			equipTask.tick(client, player);
+
+			if (equipTask.error() != null) {
+				fail(player, equipTask.error());
+			} else if (equipTask.isDone()) {
+				equipTask = null;
+			}
+
+			return;
+		}
+
 		List<Macro.Frame> frames = macro.frames();
 
-		while (frameIndex < frames.size() && frames.get(frameIndex).tick() <= tick) {
+		while (pendingCall == null && pendingEquip == null && frameIndex < frames.size() && frames.get(frameIndex).tick() <= tick) {
 			apply(client, player, frames.get(frameIndex));
 			frameIndex++;
 		}
@@ -124,9 +168,7 @@ public final class MacroPlayer {
 			releaseAll(client.options);
 
 			if (++waited > SCREEN_TIMEOUT_TICKS) {
-				player.sendSystemMessage(Component.literal("Stopped '" + name + "': the menu it expected never opened.")
-						.withStyle(ChatFormatting.RED));
-				stop();
+				fail(player, "the menu it expected never opened.");
 			}
 
 			return;
@@ -136,14 +178,70 @@ public final class MacroPlayer {
 		assertHeldState(client.options);
 		tick++;
 
-		if (frameIndex >= frames.size() && tick > macro.lengthTicks()) {
-			if (--runsLeft > 0) {
-				releaseAll(client.options);
-				rewind();
-			} else {
-				stop();
-			}
+		if (pendingEquip != null) {
+			releaseAll(client.options);
+			equipTask = new EquipTask(pendingEquip);
+			pendingEquip = null;
+		} else if (pendingCall != null) {
+			enter(client, player, pendingCall);
+		} else if (frameIndex >= frames.size() && tick > macro.lengthTicks()) {
+			finishRun(client);
 		}
+	}
+
+	private void enter(Minecraft client, LocalPlayer player, Macro.Call call) {
+		pendingCall = null;
+
+		if (isUsing(call.name())) {
+			fail(player, "'" + call.name() + "' ends up calling itself.");
+			return;
+		}
+
+		if (!MacroStorage.exists(call.name())) {
+			fail(player, "there is no macro named '" + call.name() + "'.");
+			return;
+		}
+
+		Macro called;
+
+		try {
+			called = MacroStorage.load(call.name());
+		} catch (IOException e) {
+			fail(player, "could not load '" + call.name() + "': " + e.getMessage());
+			return;
+		}
+
+		callers.push(new Caller(macro, name, tick, frameIndex, runsLeft));
+		releaseAll(client.options);
+		macro = called;
+		name = call.name();
+		runsLeft = call.times();
+		rewind();
+	}
+
+	/** Repeats the current macro, returns to its caller, or ends playback. */
+	private void finishRun(Minecraft client) {
+		if (--runsLeft > 0) {
+			releaseAll(client.options);
+			rewind();
+		} else if (!callers.isEmpty()) {
+			releaseAll(client.options);
+			Caller caller = callers.pop();
+			macro = caller.macro();
+			name = caller.name();
+			runsLeft = caller.runsLeft();
+			rewind();
+			tick = caller.tick();
+			frameIndex = caller.frameIndex();
+		} else {
+			stop();
+		}
+	}
+
+	private void fail(LocalPlayer player, String reason) {
+		player.sendSystemMessage(Component.literal("Stopped '" + currentName() + "': " + reason)
+				.withStyle(ChatFormatting.RED));
+		stop();
 	}
 
 	private void apply(Minecraft client, LocalPlayer player, Macro.Frame frame) {
@@ -190,6 +288,9 @@ public final class MacroPlayer {
 				lookInitialised = true;
 			}
 		}
+
+		pendingCall = frame.call();
+		pendingEquip = frame.equip();
 
 		if (frame.screen() != null) {
 			pendingScreen.addAll(frame.screen());

@@ -1,11 +1,14 @@
 package com.thewhynow.macromod.record;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.thewhynow.macromod.MacroModClient;
 import com.thewhynow.macromod.macro.Macro;
 import com.thewhynow.macromod.macro.TrackedKeys;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Input;
 
 import java.util.ArrayList;
@@ -33,6 +36,8 @@ public final class MacroRecorder {
 	private Float lastYaw;
 	private Float lastPitch;
 	private Macro lastTake;
+	/** True while a {@code /macro call} is playing. Nothing is captured and the clock does not move. */
+	private boolean inCall;
 
 	public boolean isRecording() {
 		return recording;
@@ -49,6 +54,7 @@ public final class MacroRecorder {
 
 	public void start() {
 		recording = true;
+		inCall = false;
 		tick = 0;
 		frames.clear();
 		pendingMessages.clear();
@@ -76,7 +82,9 @@ public final class MacroRecorder {
 					null,
 					null,
 					pendingMessages.isEmpty() ? null : new ArrayList<>(pendingMessages),
-					pendingScreen.isEmpty() ? null : new ArrayList<>(pendingScreen)));
+					pendingScreen.isEmpty() ? null : new ArrayList<>(pendingScreen),
+					null,
+					null));
 			pendingMessages.clear();
 			pendingScreen.clear();
 			keysDown.clear();
@@ -85,6 +93,40 @@ public final class MacroRecorder {
 		lastTake = new Macro(Macro.CURRENT_VERSION, null, tick, true, List.copyOf(frames));
 		frames.clear();
 		return lastTake;
+	}
+
+	/**
+	 * Records a call or an equip at this point, and suspends capture until it has finished playing.
+	 * Playing it is up to the caller. Exactly one argument is non-null.
+	 */
+	public void step(Macro.Call call, Macro.Equip equip) {
+		frames.add(new Macro.Frame(
+				tick,
+				Macro.MacroInput.NONE,
+				null,
+				keysDown.isEmpty() ? null : new ArrayList<>(keysDown),
+				null,
+				null,
+				pendingMessages.isEmpty() ? null : new ArrayList<>(pendingMessages),
+				pendingScreen.isEmpty() ? null : new ArrayList<>(pendingScreen),
+				call,
+				equip));
+		tick++;
+
+		// Playback releases everything around a call, so capture starts over afterwards.
+		pendingMessages.clear();
+		pendingScreen.clear();
+		keysDown.clear();
+		tickPressed.clear();
+		tickReleased.clear();
+		lastInput = Macro.MacroInput.NONE;
+		lastYaw = null;
+		lastPitch = null;
+		inCall = true;
+	}
+
+	private boolean isSuspended() {
+		return inCall && MacroModClient.player().isPlaying();
 	}
 
 	/** Drops an in-progress take without keeping it (used on disconnect). */
@@ -104,6 +146,21 @@ public final class MacroRecorder {
 		}
 
 		LocalPlayer player = client.player;
+
+		if (inCall) {
+			if (isSuspended()) {
+				return;
+			}
+
+			inCall = false;
+
+			if (player != null) {
+				player.sendSystemMessage(Component.literal("Still recording - carry on.")
+						.withStyle(ChatFormatting.GREEN));
+			}
+
+			return;
+		}
 
 		if (player == null) {
 			tick++;
@@ -159,7 +216,9 @@ public final class MacroRecorder {
 					lookChanged ? yaw : null,
 					lookChanged ? pitch : null,
 					messages,
-					screen));
+					screen,
+					null,
+					null));
 			lastInput = input;
 			lastYaw = yaw;
 			lastPitch = pitch;
@@ -170,7 +229,7 @@ public final class MacroRecorder {
 
 	/** Called from the KeyMapping mixin for every physical press and release. */
 	public void onKeyStateChanged(InputConstants.Key key, boolean down) {
-		if (!recording) {
+		if (!recording || isSuspended()) {
 			return;
 		}
 
@@ -197,20 +256,20 @@ public final class MacroRecorder {
 
 	/** Called by {@link ScreenInputCapture} for input given to a menu. */
 	void onScreenInput(Macro.ScreenEvent event) {
-		if (recording) {
+		if (recording && !isSuspended()) {
 			pendingScreen.add(event);
 		}
 	}
 
 	public void onChatSent(String message) {
-		if (recording) {
+		if (recording && !isSuspended()) {
 			pendingMessages.add(new Macro.Message(Macro.Message.Kind.CHAT, message));
 		}
 	}
 
 	public void onCommandSent(String command) {
 		// Never record the command that is controlling the recording.
-		if (recording && !isOwnCommand(command)) {
+		if (recording && !isSuspended() && !isOwnCommand(command)) {
 			pendingMessages.add(new Macro.Message(Macro.Message.Kind.COMMAND, command));
 		}
 	}

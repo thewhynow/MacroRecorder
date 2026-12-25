@@ -25,7 +25,7 @@ Client only. Putting the jar on a server does nothing.
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.3.
 2. Drop [Fabric API](https://modrinth.com/mod/fabric-api) into your `mods` folder.
-3. Drop `macromod-1.1.0.jar` in next to it.
+3. Drop `macromod-1.2.0.jar` in next to it.
 4. Launch the game with the Fabric profile.
 
 ## Using it
@@ -39,6 +39,7 @@ Client only. Putting the jar on a server does nothing.
 | `/macro play <name>` | Play a saved macro back. |
 | `/macro play <name> --no-look` | Play it without moving your camera. |
 | `/macro replay <name> <n>` | Play a macro `n` times in a row. Add `--no-look` to keep your camera. |
+| `/macro call <name> [n]` | While recording, run a saved macro (`n` times) and make it part of the new one. |
 | `/macro list` | Show everything you have saved, with how long each one runs. |
 | `/macro delete <name>` | Delete a saved macro. |
 
@@ -64,6 +65,28 @@ only name it if it was any good. It is replaced as soon as you stop the next rec
 you quit the game.
 
 `/macro save` while still recording will stop the recording for you first.
+
+### Macros inside macros
+
+While recording, `/macro call <name>` plays that macro straight away. Recording pauses while it runs
+and resumes when you see "Still recording - carry on." Playing the new macro runs the called one at
+the same point. It calls by name, so later changes to the inner macro apply, and deleting it breaks
+the outer one. A macro cannot call itself, directly or through another.
+
+### Putting items on your hotbar
+
+`/macro equip <slot> <where> <item>` finds an item by part of its name and puts it in hotbar slot 1-9.
+While recording, it becomes a step of the macro.
+
+| `<where>` | Looks in |
+| --- | --- |
+| `inv` | Your inventory only |
+| `ec <page>` | Your inventory, then that ender chest page (`/ec <page>`) |
+| `bp <n>` | Your inventory, then that backpack (`/bp <n>`) |
+| `toolkit` | Your inventory, then the farming toolkit (`/farmingtoolkit`) |
+
+For example, `/macro equip 1 ec 2 Aspect of the End`. It does not put items back. Automating your
+inventory is against the rules on Hypixel and can get you banned.
 
 ## What gets recorded
 

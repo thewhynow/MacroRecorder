@@ -6,7 +6,7 @@ Mod id `macromod`, package `com.thewhynow.macromod`, client-only (`"environment"
 ## Getting set up
 
 ```bash
-./gradlew build      # -> build/libs/macromod-1.1.0.jar
+./gradlew build      # -> build/libs/macromod-1.2.0.jar
 ./gradlew runClient  # dev client with the mod loaded (first run downloads MC + assets)
 ```
 

@@ -10,7 +10,7 @@ import java.util.List;
  * is {@code null} when the movement state is unchanged from the previous frame.
  */
 public record Macro(int version, String name, int lengthTicks, boolean look, List<Frame> frames) {
-	public static final int CURRENT_VERSION = 2;
+	public static final int CURRENT_VERSION = 4;
 
 	/** A single tick of a macro. Every field except {@link #tick()} may be null/empty. */
 	public record Frame(
@@ -21,7 +21,23 @@ public record Macro(int version, String name, int lengthTicks, boolean look, Lis
 			Float yaw,
 			Float pitch,
 			List<Message> messages,
-			List<ScreenEvent> screen) {
+			List<ScreenEvent> screen,
+			Call call,
+			Equip equip) {
+	}
+
+	/**
+	 * Puts an item into a hotbar slot.
+	 *
+	 * @param slot    hotbar slot, 1-9
+	 * @param command command that opens the menu holding the item, or null for the inventory only
+	 * @param item    part of the item's name
+	 */
+	public record Equip(int slot, String command, String item) {
+	}
+
+	/** Runs another saved macro, by name, before carrying on with this one. */
+	public record Call(String name, int times) {
 	}
 
 	/**
@@ -70,6 +86,8 @@ public record Macro(int version, String name, int lengthTicks, boolean look, Lis
 			if (frame.released() != null) count += frame.released().size();
 			if (frame.messages() != null) count += frame.messages().size();
 			if (frame.screen() != null) count += frame.screen().size();
+			if (frame.call() != null) count++;
+			if (frame.equip() != null) count++;
 		}
 
 		return count;

@@ -12,7 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -69,6 +71,37 @@ public final class MacroStorage {
 		} catch (JsonSyntaxException e) {
 			throw new IOException("macro file is not valid JSON: " + e.getMessage(), e);
 		}
+	}
+
+	/** True if {@code macro} calls {@code target}, either directly or through other saved macros. */
+	public static boolean calls(Macro macro, String target) {
+		return calls(macro, target, new HashSet<>());
+	}
+
+	private static boolean calls(Macro macro, String target, Set<String> visited) {
+		for (Macro.Frame frame : macro.frames()) {
+			if (frame.call() == null) {
+				continue;
+			}
+
+			String name = frame.call().name();
+
+			if (target.equals(name)) {
+				return true;
+			}
+
+			if (visited.add(name) && exists(name)) {
+				try {
+					if (calls(load(name), target, visited)) {
+						return true;
+					}
+				} catch (IOException e) {
+					// An unreadable macro cannot be played, so it cannot close a loop.
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/** Names of every saved macro, sorted. Never throws — an unreadable directory yields an empty list. */
