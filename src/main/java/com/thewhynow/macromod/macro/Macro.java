@@ -10,7 +10,7 @@ import java.util.List;
  * is {@code null} when the movement state is unchanged from the previous frame.
  */
 public record Macro(int version, String name, int lengthTicks, boolean look, List<Frame> frames) {
-	public static final int CURRENT_VERSION = 1;
+	public static final int CURRENT_VERSION = 2;
 
 	/** A single tick of a macro. Every field except {@link #tick()} may be null/empty. */
 	public record Frame(
@@ -20,7 +20,29 @@ public record Macro(int version, String name, int lengthTicks, boolean look, Lis
 			List<String> released,
 			Float yaw,
 			Float pitch,
-			List<Message> messages) {
+			List<Message> messages,
+			List<ScreenEvent> screen) {
+	}
+
+	/**
+	 * Input given to a menu (sign editor, chest, inventory...). Mouse positions are stored relative
+	 * to the centre of the screen, so they still line up after the window is resized.
+	 *
+	 * @param screen class name of the menu that received the input
+	 */
+	public record ScreenEvent(
+			Type type,
+			String screen,
+			double x,
+			double y,
+			int button,
+			int key,
+			int keycode,
+			int modifiers,
+			int codepoint,
+			double deltaX,
+			double deltaY) {
+		public enum Type { KEY_PRESS, KEY_RELEASE, CHAR, CLICK, RELEASE, DRAG, SCROLL }
 	}
 
 	/** The seven movement booleans vanilla derives from the key mappings each tick. */
@@ -47,6 +69,7 @@ public record Macro(int version, String name, int lengthTicks, boolean look, Lis
 			if (frame.pressed() != null) count += frame.pressed().size();
 			if (frame.released() != null) count += frame.released().size();
 			if (frame.messages() != null) count += frame.messages().size();
+			if (frame.screen() != null) count += frame.screen().size();
 		}
 
 		return count;

@@ -25,7 +25,7 @@ Client only. Putting the jar on a server does nothing.
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.3.
 2. Drop [Fabric API](https://modrinth.com/mod/fabric-api) into your `mods` folder.
-3. Drop `macromod-1.0.0.jar` in next to it.
+3. Drop `macromod-1.1.0.jar` in next to it.
 4. Launch the game with the Fabric profile.
 
 ## Using it
@@ -38,6 +38,7 @@ Client only. Putting the jar on a server does nothing.
 | `/macro save <name>` | Save what you just recorded under a name. |
 | `/macro play <name>` | Play a saved macro back. |
 | `/macro play <name> --no-look` | Play it without moving your camera. |
+| `/macro replay <name> <n>` | Play a macro `n` times in a row. Add `--no-look` to keep your camera. |
 | `/macro list` | Show everything you have saved, with how long each one runs. |
 | `/macro delete <name>` | Delete a saved macro. |
 
@@ -70,6 +71,11 @@ you quit the game.
 - Attack and use, hotbar slots, inventory, drop, swap hands, pick block
 - Where you are looking
 - Chat messages and commands you send
+- Typing, clicking, dragging and scrolling in menus such as signs, chests and your inventory
+
+Playback waits up to 5 seconds for a menu to open before giving up. The pause menu is not recorded.
+Number-key and drop shortcuts while hovering a slot may not replay, because the game reads the real
+mouse position for those. Macros that use menus only work if recorded with this version or later.
 
 `/macro` commands themselves are never recorded, so stopping a recording never ends up inside it.
 

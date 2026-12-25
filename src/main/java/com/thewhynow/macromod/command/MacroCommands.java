@@ -1,6 +1,7 @@
 package com.thewhynow.macromod.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
@@ -40,9 +41,16 @@ public final class MacroCommands {
 				.then(ClientCommands.literal("play")
 						.then(ClientCommands.argument("name", StringArgumentType.word())
 								.suggests(SAVED_MACROS)
-								.executes(ctx -> play(ctx.getSource(), name(ctx), true))
+								.executes(ctx -> play(ctx.getSource(), name(ctx), true, 1))
 								.then(ClientCommands.literal("--no-look")
-										.executes(ctx -> play(ctx.getSource(), name(ctx), false)))))
+										.executes(ctx -> play(ctx.getSource(), name(ctx), false, 1)))))
+				.then(ClientCommands.literal("replay")
+						.then(ClientCommands.argument("name", StringArgumentType.word())
+								.suggests(SAVED_MACROS)
+								.then(ClientCommands.argument("times", IntegerArgumentType.integer(1))
+										.executes(ctx -> play(ctx.getSource(), name(ctx), true, times(ctx)))
+										.then(ClientCommands.literal("--no-look")
+												.executes(ctx -> play(ctx.getSource(), name(ctx), false, times(ctx)))))))
 				.then(ClientCommands.literal("list")
 						.executes(ctx -> list(ctx.getSource())))
 				.then(ClientCommands.literal("delete")
@@ -55,12 +63,17 @@ public final class MacroCommands {
 		return StringArgumentType.getString(ctx, "name");
 	}
 
+	private static int times(CommandContext<FabricClientCommandSource> ctx) {
+		return IntegerArgumentType.getInteger(ctx, "times");
+	}
+
 	private static int usage(FabricClientCommandSource source) {
 		feedback(source, "MacroMod commands:", ChatFormatting.GOLD);
 		feedback(source, "  /macro record - start recording", ChatFormatting.GRAY);
 		feedback(source, "  /macro stop - stop recording or playback", ChatFormatting.GRAY);
 		feedback(source, "  /macro save <name> - save the last recording", ChatFormatting.GRAY);
 		feedback(source, "  /macro play <name> [--no-look] - replay a macro", ChatFormatting.GRAY);
+		feedback(source, "  /macro replay <name> <n> [--no-look] - replay a macro n times", ChatFormatting.GRAY);
 		feedback(source, "  /macro list - list saved macros", ChatFormatting.GRAY);
 		feedback(source, "  /macro delete <name> - delete a macro", ChatFormatting.GRAY);
 		return 1;
@@ -142,7 +155,7 @@ public final class MacroCommands {
 		return 1;
 	}
 
-	private static int play(FabricClientCommandSource source, String name, boolean applyLook) {
+	private static int play(FabricClientCommandSource source, String name, boolean applyLook, int times) {
 		if (!MacroStorage.isValidName(name)) {
 			return error(source, "Invalid name '" + name + "'.");
 		}
@@ -178,8 +191,9 @@ public final class MacroCommands {
 			return error(source, "Macro '" + name + "' is empty.");
 		}
 
-		player.start(name, macro, applyLook);
-		feedback(source, "Playing '" + name + "' (%d ticks, %.1fs)%s. Keep your hands off the keyboard; /macro stop cancels."
+		player.start(name, macro, applyLook, times);
+		String repeat = times > 1 ? " " + times + " times" : "";
+		feedback(source, "Playing '" + name + "'" + repeat + " (%d ticks, %.1fs each)%s. Keep your hands off the keyboard; /macro stop cancels."
 				.formatted(macro.lengthTicks(), macro.lengthTicks() / 20.0F, applyLook ? "" : " without look"),
 				ChatFormatting.GREEN);
 		return 1;

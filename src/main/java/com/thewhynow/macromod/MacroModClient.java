@@ -3,6 +3,7 @@ package com.thewhynow.macromod;
 import com.thewhynow.macromod.command.MacroCommands;
 import com.thewhynow.macromod.play.MacroPlayer;
 import com.thewhynow.macromod.record.MacroRecorder;
+import com.thewhynow.macromod.record.ScreenInputCapture;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -32,6 +33,8 @@ public class MacroModClient implements ClientModInitializer {
 		// recording samples at the tail, after the player's input tick has run.
 		ClientTickEvents.START_CLIENT_TICK.register(PLAYER::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(RECORDER::tick);
+
+		ScreenInputCapture.register(RECORDER);
 
 		ClientSendMessageEvents.CHAT.register(RECORDER::onChatSent);
 		ClientSendMessageEvents.COMMAND.register(RECORDER::onCommandSent);

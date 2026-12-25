@@ -25,6 +25,7 @@ public final class MacroRecorder {
 	private int tick;
 	private final List<Macro.Frame> frames = new ArrayList<>();
 	private final List<Macro.Message> pendingMessages = new ArrayList<>();
+	private final List<Macro.ScreenEvent> pendingScreen = new ArrayList<>();
 	private final Set<String> keysDown = new HashSet<>();
 	private final List<String> tickPressed = new ArrayList<>();
 	private final List<String> tickReleased = new ArrayList<>();
@@ -51,6 +52,7 @@ public final class MacroRecorder {
 		tick = 0;
 		frames.clear();
 		pendingMessages.clear();
+		pendingScreen.clear();
 		keysDown.clear();
 		tickPressed.clear();
 		tickReleased.clear();
@@ -65,7 +67,7 @@ public final class MacroRecorder {
 
 		// Flush anything typed after the last tick, then release every key still held so a replay
 		// does not leave the player walking.
-		if (!pendingMessages.isEmpty() || !keysDown.isEmpty() || !lastInput.equals(Macro.MacroInput.NONE)) {
+		if (!pendingMessages.isEmpty() || !pendingScreen.isEmpty() || !keysDown.isEmpty() || !lastInput.equals(Macro.MacroInput.NONE)) {
 			frames.add(new Macro.Frame(
 					tick,
 					lastInput.equals(Macro.MacroInput.NONE) ? null : Macro.MacroInput.NONE,
@@ -73,8 +75,10 @@ public final class MacroRecorder {
 					keysDown.isEmpty() ? null : new ArrayList<>(keysDown),
 					null,
 					null,
-					pendingMessages.isEmpty() ? null : new ArrayList<>(pendingMessages)));
+					pendingMessages.isEmpty() ? null : new ArrayList<>(pendingMessages),
+					pendingScreen.isEmpty() ? null : new ArrayList<>(pendingScreen)));
 			pendingMessages.clear();
+			pendingScreen.clear();
 			keysDown.clear();
 		}
 
@@ -88,6 +92,7 @@ public final class MacroRecorder {
 		recording = false;
 		frames.clear();
 		pendingMessages.clear();
+		pendingScreen.clear();
 		keysDown.clear();
 		tickPressed.clear();
 		tickReleased.clear();
@@ -142,7 +147,10 @@ public final class MacroRecorder {
 		List<Macro.Message> messages = pendingMessages.isEmpty() ? null : new ArrayList<>(pendingMessages);
 		pendingMessages.clear();
 
-		if (keys != null || pressed != null || released != null || messages != null || lookChanged) {
+		List<Macro.ScreenEvent> screen = pendingScreen.isEmpty() ? null : new ArrayList<>(pendingScreen);
+		pendingScreen.clear();
+
+		if (screen != null || keys != null || pressed != null || released != null || messages != null || lookChanged) {
 			frames.add(new Macro.Frame(
 					tick,
 					keys,
@@ -150,7 +158,8 @@ public final class MacroRecorder {
 					released,
 					lookChanged ? yaw : null,
 					lookChanged ? pitch : null,
-					messages));
+					messages,
+					screen));
 			lastInput = input;
 			lastYaw = yaw;
 			lastPitch = pitch;
@@ -183,6 +192,13 @@ public final class MacroRecorder {
 			if (down ? keysDown.add(name) : keysDown.remove(name)) {
 				(down ? tickPressed : tickReleased).add(name);
 			}
+		}
+	}
+
+	/** Called by {@link ScreenInputCapture} for input given to a menu. */
+	void onScreenInput(Macro.ScreenEvent event) {
+		if (recording) {
+			pendingScreen.add(event);
 		}
 	}
 
