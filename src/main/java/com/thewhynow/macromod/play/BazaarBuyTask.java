@@ -2,6 +2,9 @@ package com.thewhynow.macromod.play;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
 import net.minecraft.client.input.CharacterEvent;
@@ -31,6 +34,7 @@ public final class BazaarBuyTask {
 	private static final double PRICE_MARGIN = 1.04;
 	private static final int TIMEOUT_TICKS = 100;
 	private static final int SEARCH_SLOT = 45;
+	private static final String SKYBLOCKER_OVERLAY = "de.hysky.skyblocker.skyblock.searchoverlay.OverlayScreen";
 	/** Time for the server to finish filling a menu before it is read. */
 	private static final int SETTLE_TICKS = 10;
 
@@ -82,15 +86,38 @@ public final class BazaarBuyTask {
 	}
 
 	private void type(Minecraft client, String text, Stage following) {
-		if (client.gui.screen() instanceof AbstractSignEditScreen sign) {
-			if (++settled < SETTLE_TICKS) {
-				return;
-			}
+		Screen screen = client.gui.screen();
+		EditBox overlay = stage == Stage.SEARCH_SIGN ? overlayField(screen) : null;
 
-			text.codePoints().forEach(c -> sign.charTyped(new CharacterEvent(c)));
-			sign.onClose();
-			next(following);
+		if (overlay == null && !(screen instanceof AbstractSignEditScreen)) {
+			return;
 		}
+
+		if (++settled < SETTLE_TICKS) {
+			return;
+		}
+
+		if (overlay != null) {
+			overlay.setValue(text);
+		} else {
+			text.codePoints().forEach(c -> screen.charTyped(new CharacterEvent(c)));
+		}
+
+		screen.onClose();
+		next(following);
+	}
+
+	/** The search box of Skyblocker's overlay, which replaces the Bazaar's search sign, or null. */
+	private static EditBox overlayField(Screen screen) {
+		if (screen != null && screen.getClass().getName().equals(SKYBLOCKER_OVERLAY)) {
+			for (GuiEventListener child : screen.children()) {
+				if (child instanceof EditBox box) {
+					return box;
+				}
+			}
+		}
+
+		return null;
 	}
 
 	private void readMenu(Minecraft client, LocalPlayer player) {

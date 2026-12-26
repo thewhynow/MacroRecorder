@@ -25,7 +25,7 @@ Client only. Putting the jar on a server does nothing.
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.3.
 2. Drop [Fabric API](https://modrinth.com/mod/fabric-api) into your `mods` folder.
-3. Drop `macromod-1.3.0.jar` in next to it.
+3. Drop `macromod-1.3.1.jar` in next to it.
 4. Launch the game with the Fabric profile.
 
 ## Using it
