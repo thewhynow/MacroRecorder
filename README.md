@@ -25,7 +25,7 @@ Client only. Putting the jar on a server does nothing.
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.3.
 2. Drop [Fabric API](https://modrinth.com/mod/fabric-api) into your `mods` folder.
-3. Drop `macromod-1.2.0.jar` in next to it.
+3. Drop `macromod-1.3.0.jar` in next to it.
 4. Launch the game with the Fabric profile.
 
 ## Using it
@@ -73,20 +73,13 @@ and resumes when you see "Still recording - carry on." Playing the new macro run
 the same point. It calls by name, so later changes to the inner macro apply, and deleting it breaks
 the outer one. A macro cannot call itself, directly or through another.
 
-### Putting items on your hotbar
+### Buying from the Bazaar
 
-`/macro equip <slot> <where> <item>` finds an item by part of its name and puts it in hotbar slot 1-9.
-While recording, it becomes a step of the macro.
+`/macro bz <amount> <item>` uses `/hub`, walks to the Bazaar with a built-in recording, and instant
+buys the item. Give the item's full name, for example `/macro bz 160 Enchanted Sugar`.
 
-| `<where>` | Looks in |
-| --- | --- |
-| `inv` | Your inventory only |
-| `ec <page>` | Your inventory, then that ender chest page (`/ec <page>`) |
-| `bp <n>` | Your inventory, then that backpack (`/bp <n>`) |
-| `toolkit` | Your inventory, then the farming toolkit (`/farmingtoolkit`) |
-
-For example, `/macro equip 1 ec 2 Aspect of the End`. It does not put items back. Automating your
-inventory is against the rules on Hypixel and can get you banned.
+It buys nothing if the total would be over 2,000,000 coins or a price cannot be read.
+`/macro stop` cancels it. Automated buying is against the rules on Hypixel and can get you banned.
 
 ## What gets recorded
 

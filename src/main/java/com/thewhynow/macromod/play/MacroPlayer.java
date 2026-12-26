@@ -41,6 +41,8 @@ public final class MacroPlayer {
 	private static final int DOUBLE_CLICK_TICKS = 5;
 
 	private Macro macro;
+	/** A purchase to make once the macro has finished, which counts as part of playback. */
+	private BazaarBuyTask purchase;
 	private String name;
 	private boolean applyLook;
 	private int tick;
@@ -52,8 +54,6 @@ public final class MacroPlayer {
 	private int runsLeft;
 	/** A call from the current frame, entered once that tick's input has been delivered. */
 	private Macro.Call pendingCall;
-	private Macro.Equip pendingEquip;
-	private EquipTask equipTask;
 	/** The macros waiting for the current one to return, innermost first. */
 	private final Deque<Caller> callers = new ArrayDeque<>();
 	private int waited;
@@ -65,7 +65,7 @@ public final class MacroPlayer {
 	}
 
 	public boolean isPlaying() {
-		return macro != null;
+		return macro != null || purchase != null;
 	}
 
 	/** The macro that was asked to play, not whatever it has called into. */
@@ -83,14 +83,15 @@ public final class MacroPlayer {
 		this.name = name;
 		this.applyLook = applyLook;
 		this.runsLeft = times;
+		this.purchase = null;
 		this.callers.clear();
 		rewind();
 	}
 
-	/** Runs a single equip step on its own, outside any saved macro. */
-	public void equip(Macro.Equip equip) {
-		Macro.Frame frame = new Macro.Frame(0, null, null, null, null, null, null, null, null, equip);
-		start("(equip)", new Macro(Macro.CURRENT_VERSION, null, 0, false, List.of(frame)), false, 1);
+	/** Plays the route to the Bazaar, then makes the purchase. */
+	public void buy(Macro route, BazaarBuyTask task) {
+		start("bz", route, true, 1);
+		this.purchase = task;
 	}
 
 	private void rewind() {
@@ -103,12 +104,11 @@ public final class MacroPlayer {
 		this.waited = 0;
 		this.lastClickScreen = null;
 		this.pendingCall = null;
-		this.pendingEquip = null;
-		this.equipTask = null;
 	}
 
 	/** Stops playback and releases every key playback may have forced down. */
 	public void stop() {
+		purchase = null;
 		macro = null;
 		name = null;
 		tick = 0;
@@ -118,8 +118,6 @@ public final class MacroPlayer {
 		pendingScreen.clear();
 		lastClickScreen = null;
 		pendingCall = null;
-		pendingEquip = null;
-		equipTask = null;
 		callers.clear();
 
 		Minecraft client = Minecraft.getInstance();
@@ -130,7 +128,7 @@ public final class MacroPlayer {
 	}
 
 	public void tick(Minecraft client) {
-		if (macro == null) {
+		if (!isPlaying()) {
 			return;
 		}
 
@@ -141,14 +139,15 @@ public final class MacroPlayer {
 			return;
 		}
 
-		// The macro's clock stands still while an item is being fetched.
-		if (equipTask != null) {
-			equipTask.tick(client, player);
+		if (macro == null) {
+			purchase.tick(client, player);
 
-			if (equipTask.error() != null) {
-				fail(player, equipTask.error());
-			} else if (equipTask.isDone()) {
-				equipTask = null;
+			if (purchase.error() != null) {
+				fail(player, purchase.error());
+			} else if (purchase.isDone()) {
+				player.sendSystemMessage(Component.literal("Confirmed the purchase. Check the Bazaar's message in chat.")
+						.withStyle(ChatFormatting.GREEN));
+				stop();
 			}
 
 			return;
@@ -156,7 +155,7 @@ public final class MacroPlayer {
 
 		List<Macro.Frame> frames = macro.frames();
 
-		while (pendingCall == null && pendingEquip == null && frameIndex < frames.size() && frames.get(frameIndex).tick() <= tick) {
+		while (pendingCall == null && frameIndex < frames.size() && frames.get(frameIndex).tick() <= tick) {
 			apply(client, player, frames.get(frameIndex));
 			frameIndex++;
 		}
@@ -178,11 +177,7 @@ public final class MacroPlayer {
 		assertHeldState(client.options);
 		tick++;
 
-		if (pendingEquip != null) {
-			releaseAll(client.options);
-			equipTask = new EquipTask(pendingEquip);
-			pendingEquip = null;
-		} else if (pendingCall != null) {
+		if (pendingCall != null) {
 			enter(client, player, pendingCall);
 		} else if (frameIndex >= frames.size() && tick > macro.lengthTicks()) {
 			finishRun(client);
@@ -233,6 +228,9 @@ public final class MacroPlayer {
 			rewind();
 			tick = caller.tick();
 			frameIndex = caller.frameIndex();
+		} else if (purchase != null) {
+			releaseAll(client.options);
+			macro = null;
 		} else {
 			stop();
 		}
@@ -290,7 +288,6 @@ public final class MacroPlayer {
 		}
 
 		pendingCall = frame.call();
-		pendingEquip = frame.equip();
 
 		if (frame.screen() != null) {
 			pendingScreen.addAll(frame.screen());

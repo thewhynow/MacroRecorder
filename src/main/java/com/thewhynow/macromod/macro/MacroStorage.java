@@ -6,8 +6,11 @@ import com.google.gson.JsonSyntaxException;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -57,6 +60,23 @@ public final class MacroStorage {
 
 	public static Macro load(String name) throws IOException {
 		try (Reader reader = Files.newBufferedReader(fileOf(name))) {
+			return read(reader);
+		}
+	}
+
+	/** Loads a macro that ships inside the mod, under {@code assets/macromod/macros}. */
+	public static Macro loadBundled(String name) throws IOException {
+		try (InputStream stream = MacroStorage.class.getResourceAsStream("/assets/macromod/macros/" + name + EXTENSION)) {
+			if (stream == null) {
+				throw new IOException("the mod has no built-in macro named '" + name + "'");
+			}
+
+			return read(new InputStreamReader(stream, StandardCharsets.UTF_8));
+		}
+	}
+
+	private static Macro read(Reader reader) throws IOException {
+		try {
 			Macro macro = GSON.fromJson(reader, Macro.class);
 
 			if (macro == null || macro.frames() == null) {

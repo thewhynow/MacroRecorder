@@ -83,7 +83,6 @@ public final class MacroRecorder {
 					null,
 					pendingMessages.isEmpty() ? null : new ArrayList<>(pendingMessages),
 					pendingScreen.isEmpty() ? null : new ArrayList<>(pendingScreen),
-					null,
 					null));
 			pendingMessages.clear();
 			pendingScreen.clear();
@@ -96,10 +95,10 @@ public final class MacroRecorder {
 	}
 
 	/**
-	 * Records a call or an equip at this point, and suspends capture until it has finished playing.
-	 * Playing it is up to the caller. Exactly one argument is non-null.
+	 * Records a call at this point, and suspends capture until it has finished playing. Playing it
+	 * is up to the caller.
 	 */
-	public void step(Macro.Call call, Macro.Equip equip) {
+	public void call(Macro.Call call) {
 		frames.add(new Macro.Frame(
 				tick,
 				Macro.MacroInput.NONE,
@@ -109,8 +108,7 @@ public final class MacroRecorder {
 				null,
 				pendingMessages.isEmpty() ? null : new ArrayList<>(pendingMessages),
 				pendingScreen.isEmpty() ? null : new ArrayList<>(pendingScreen),
-				call,
-				equip));
+				call));
 		tick++;
 
 		// Playback releases everything around a call, so capture starts over afterwards.
@@ -217,7 +215,6 @@ public final class MacroRecorder {
 					lookChanged ? pitch : null,
 					messages,
 					screen,
-					null,
 					null));
 			lastInput = input;
 			lastYaw = yaw;

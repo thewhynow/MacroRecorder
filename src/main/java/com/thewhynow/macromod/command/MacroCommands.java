@@ -3,12 +3,12 @@ package com.thewhynow.macromod.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.thewhynow.macromod.MacroModClient;
 import com.thewhynow.macromod.macro.Macro;
 import com.thewhynow.macromod.macro.MacroStorage;
+import com.thewhynow.macromod.play.BazaarBuyTask;
 import com.thewhynow.macromod.play.MacroPlayer;
 import com.thewhynow.macromod.record.MacroRecorder;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -20,10 +20,12 @@ import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.function.Function;
 
 /** The {@code /macro} client command tree. */
 public final class MacroCommands {
+	/** The built-in recording that walks from the hub spawn to the Bazaar and opens it. */
+	private static final String BAZAAR_ROUTE = "abcdefg";
+
 	private static final SuggestionProvider<FabricClientCommandSource> SAVED_MACROS =
 			(context, builder) -> SharedSuggestionProvider.suggest(MacroStorage.list(), builder);
 
@@ -59,18 +61,12 @@ public final class MacroCommands {
 								.executes(ctx -> call(ctx.getSource(), name(ctx), 1))
 								.then(ClientCommands.argument("times", IntegerArgumentType.integer(1))
 										.executes(ctx -> call(ctx.getSource(), name(ctx), times(ctx))))))
-				.then(ClientCommands.literal("equip")
-						.then(ClientCommands.argument("slot", IntegerArgumentType.integer(1, 9))
-								.then(ClientCommands.literal("inv")
-										.then(item(ctx -> null)))
-								.then(ClientCommands.literal("ec")
-										.then(ClientCommands.argument("page", IntegerArgumentType.integer(1))
-												.then(item(ctx -> "ec " + IntegerArgumentType.getInteger(ctx, "page")))))
-								.then(ClientCommands.literal("bp")
-										.then(ClientCommands.argument("number", IntegerArgumentType.integer(1))
-												.then(item(ctx -> "bp " + IntegerArgumentType.getInteger(ctx, "number")))))
-								.then(ClientCommands.literal("toolkit")
-										.then(item(ctx -> "farmingtoolkit")))))
+				.then(ClientCommands.literal("bz")
+						.then(ClientCommands.argument("amount", IntegerArgumentType.integer(1, 71680))
+								.then(ClientCommands.argument("item", StringArgumentType.greedyString())
+										.executes(ctx -> bazaar(ctx.getSource(),
+												IntegerArgumentType.getInteger(ctx, "amount"),
+												StringArgumentType.getString(ctx, "item"))))))
 				.then(ClientCommands.literal("list")
 						.executes(ctx -> list(ctx.getSource())))
 				.then(ClientCommands.literal("delete")
@@ -79,33 +75,32 @@ public final class MacroCommands {
 								.executes(ctx -> delete(ctx.getSource(), name(ctx))))));
 	}
 
-	private static RequiredArgumentBuilder<FabricClientCommandSource, String> item(
-			Function<CommandContext<FabricClientCommandSource>, String> menuCommand) {
-		return ClientCommands.argument("item", StringArgumentType.greedyString())
-				.executes(ctx -> equip(ctx.getSource(), new Macro.Equip(
-						IntegerArgumentType.getInteger(ctx, "slot"),
-						menuCommand.apply(ctx),
-						StringArgumentType.getString(ctx, "item"))));
-	}
-
-	private static int equip(FabricClientCommandSource source, Macro.Equip equip) {
-		MacroRecorder recorder = MacroModClient.recorder();
+	private static int bazaar(FabricClientCommandSource source, int amount, String item) {
 		MacroPlayer player = MacroModClient.player();
 
+		if (MacroModClient.recorder().isRecording()) {
+			return error(source, "Still recording. Use /macro stop first.");
+		}
+
 		if (player.isPlaying()) {
-			return error(source, "'" + player.currentName() + "' is still playing. Wait for it to finish.");
+			return error(source, "Already playing '" + player.currentName() + "'. Use /macro stop first.");
 		}
 
 		if (source.getClient().player == null) {
-			return error(source, "You need to be in a world to equip an item.");
+			return error(source, "You need to be in a world to go to the Bazaar.");
 		}
 
-		if (recorder.isRecording()) {
-			recorder.step(null, equip);
+		Macro macro;
+
+		try {
+			macro = MacroStorage.loadBundled(BAZAAR_ROUTE);
+		} catch (IOException e) {
+			MacroModClient.LOGGER.error("Failed to load the Bazaar route", e);
+			return error(source, "Could not load the Bazaar route: " + e.getMessage());
 		}
 
-		player.equip(equip);
-		feedback(source, "Equipping '" + equip.item() + "' to slot " + equip.slot() + ".", ChatFormatting.GREEN);
+		player.buy(macro, new BazaarBuyTask(amount, item));
+		feedback(source, "Going to buy " + amount + "x " + item + ". /macro stop cancels.", ChatFormatting.GREEN);
 		return 1;
 	}
 
@@ -125,7 +120,7 @@ public final class MacroCommands {
 		feedback(source, "  /macro play <name> [--no-look] - replay a macro", ChatFormatting.GRAY);
 		feedback(source, "  /macro replay <name> <n> [--no-look] - replay a macro n times", ChatFormatting.GRAY);
 		feedback(source, "  /macro call <name> [n] - run a macro as part of a recording", ChatFormatting.GRAY);
-		feedback(source, "  /macro equip <slot> inv|ec <page>|bp <n>|toolkit <item> - put an item on your hotbar", ChatFormatting.GRAY);
+		feedback(source, "  /macro bz <amount> <item> - instant buy from the Bazaar (up to 2M coins)", ChatFormatting.GRAY);
 		feedback(source, "  /macro list - list saved macros", ChatFormatting.GRAY);
 		feedback(source, "  /macro delete <name> - delete a macro", ChatFormatting.GRAY);
 		return 1;
@@ -284,7 +279,7 @@ public final class MacroCommands {
 			return error(source, "Could not load macro: " + e.getMessage());
 		}
 
-		recorder.step(new Macro.Call(name, times), null);
+		recorder.call(new Macro.Call(name, times));
 		player.start(name, macro, true, times);
 		feedback(source, "Running '" + name + "'. Recording is paused until it finishes.", ChatFormatting.GREEN);
 		return 1;

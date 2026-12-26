@@ -22,18 +22,7 @@ public record Macro(int version, String name, int lengthTicks, boolean look, Lis
 			Float pitch,
 			List<Message> messages,
 			List<ScreenEvent> screen,
-			Call call,
-			Equip equip) {
-	}
-
-	/**
-	 * Puts an item into a hotbar slot.
-	 *
-	 * @param slot    hotbar slot, 1-9
-	 * @param command command that opens the menu holding the item, or null for the inventory only
-	 * @param item    part of the item's name
-	 */
-	public record Equip(int slot, String command, String item) {
+			Call call) {
 	}
 
 	/** Runs another saved macro, by name, before carrying on with this one. */
@@ -87,7 +76,6 @@ public record Macro(int version, String name, int lengthTicks, boolean look, Lis
 			if (frame.messages() != null) count += frame.messages().size();
 			if (frame.screen() != null) count += frame.screen().size();
 			if (frame.call() != null) count++;
-			if (frame.equip() != null) count++;
 		}
 
 		return count;
