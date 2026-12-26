@@ -25,7 +25,7 @@ Client only. Putting the jar on a server does nothing.
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft 26.3.
 2. Drop [Fabric API](https://modrinth.com/mod/fabric-api) into your `mods` folder.
-3. Drop `macromod-1.3.1.jar` in next to it.
+3. Drop `macromod-1.3.5.jar` in next to it.
 4. Launch the game with the Fabric profile.
 
 ## Using it
@@ -76,7 +76,7 @@ the outer one. A macro cannot call itself, directly or through another.
 ### Buying from the Bazaar
 
 `/macro bz <amount> <item>` uses `/hub`, walks to the Bazaar with a built-in recording, and instant
-buys the item. Give the item's full name, for example `/macro bz 160 Enchanted Sugar`.
+buys the item, then closes the menu. Give the item's full name, for example `/macro bz 160 Enchanted Sugar`.
 
 It buys nothing if the total would be over 2,000,000 coins or a price cannot be read.
 `/macro stop` cancels it. Automated buying is against the rules on Hypixel and can get you banned.

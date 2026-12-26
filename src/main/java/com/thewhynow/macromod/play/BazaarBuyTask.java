@@ -1,5 +1,6 @@
 package com.thewhynow.macromod.play;
 
+import com.thewhynow.macromod.MacroModClient;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
@@ -34,15 +35,20 @@ public final class BazaarBuyTask {
 	private static final double PRICE_MARGIN = 1.04;
 	private static final int TIMEOUT_TICKS = 100;
 	private static final int SEARCH_SLOT = 45;
+	/** Where the searched item sits in the results: second row, third column. */
+	private static final int RESULT_SLOT = 11;
+	private static final int PRODUCT_SLOT = 13;
+	/** The results are left up for 1.35 seconds before the click. */
+	private static final int RESULT_DELAY_TICKS = 27;
 	private static final String SKYBLOCKER_OVERLAY = "de.hysky.skyblocker.skyblock.searchoverlay.OverlayScreen";
 	/** Time for the server to finish filling a menu before it is read. */
 	private static final int SETTLE_TICKS = 10;
 
 	private static final Pattern UNIT_PRICE = Pattern.compile("^Price per unit: ([\\d,]+(?:\\.\\d+)?) coins");
-	private static final Pattern TOTAL_PRICE = Pattern.compile("^Price: ([\\d,]+(?:\\.\\d+)?) coins");
+	private static final Pattern TOTAL_PRICE = Pattern.compile("^(?:Total )?[Pp]rice: ([\\d,]+(?:\\.\\d+)?) coins");
 	private static final Pattern AMOUNT = Pattern.compile("^Amount: ([\\d,]+)x");
 
-	private enum Stage { SEARCH, SEARCH_SIGN, RESULTS, PRODUCT, AMOUNT, AMOUNT_SIGN, CONFIRM }
+	private enum Stage { SEARCH, SEARCH_SIGN, RESULTS, PRODUCT, AMOUNT, AMOUNT_SIGN, CONFIRM, CLOSE }
 
 	private final int amount;
 	private final String item;
@@ -50,6 +56,8 @@ public final class BazaarBuyTask {
 	private int waited;
 	private int settled;
 	private boolean done;
+	/** The main page's menu, so that it is not mistaken for the search results. */
+	private int searchMenuId;
 	private String error;
 
 	public BazaarBuyTask(int amount, String item) {
@@ -71,18 +79,68 @@ public final class BazaarBuyTask {
 		switch (stage) {
 			case SEARCH_SIGN -> type(client, item, Stage.RESULTS);
 			case AMOUNT_SIGN -> type(client, Integer.toString(amount), Stage.CONFIRM);
+			case CLOSE -> close(client, player);
 			default -> readMenu(client, player);
 		}
 
 		if (!done && error == null && waited > TIMEOUT_TICKS) {
 			error = stage == Stage.CONFIRM
-					? "no confirm screen with a readable price. Check your purse to see whether it bought."
-					: "the Bazaar did not show what was expected (step " + stage + ").";
+					? "no confirm screen with a readable price. Check your purse to see whether it bought. " + describe(client)
+					: "the Bazaar did not show what was expected (step " + stage + "). " + describe(client);
 		}
 
-		if (error != null && client.gui.screen() instanceof AbstractContainerScreen<?>) {
-			player.closeContainer();
+		if (error != null) {
+			dump(client, player);
 		}
+	}
+
+	/** Writes the open menu's title, items and lore to the game log, to show why a step failed. */
+	private void dump(Minecraft client, LocalPlayer player) {
+		Screen screen = client.gui.screen();
+		StringBuilder out = new StringBuilder("Bazaar purchase stopped at ").append(stage).append(": ").append(error);
+
+		if (screen == null) {
+			out.append("\n  no screen open");
+		} else {
+			out.append("\n  screen ").append(screen.getClass().getName()).append(" '")
+					.append(screen.getTitle().getString()).append('\'');
+		}
+
+		if (screen instanceof AbstractContainerScreen<?> container) {
+			for (Slot slot : container.getMenu().slots) {
+				ItemStack stack = slot.getItem();
+
+				if (slot.container == player.getInventory() || stack.isEmpty()) {
+					continue;
+				}
+
+				ItemLore lore = stack.get(DataComponents.LORE);
+				List<String> lines = lore == null ? List.of()
+						: lore.lines().stream().map(Component::getString).toList();
+				out.append("\n  ").append(slot.index).append(' ').append(stack.getItem())
+						.append(" '").append(stack.getHoverName().getString()).append("' ").append(lines);
+			}
+		}
+
+		MacroModClient.LOGGER.warn(out.toString());
+	}
+
+	/** The open screen's title and the name of its product slot, for error messages. */
+	private static String describe(Minecraft client) {
+		Screen screen = client.gui.screen();
+
+		if (screen == null) {
+			return "No menu was open.";
+		}
+
+		String seen = "Open: '" + screen.getTitle().getString() + "'";
+
+		if (screen instanceof AbstractContainerScreen<?> container
+				&& container.getMenu().slots.size() > PRODUCT_SLOT) {
+			seen += ", middle item: '" + container.getMenu().getSlot(PRODUCT_SLOT).getItem().getHoverName().getString() + "'";
+		}
+
+		return seen + ".";
 	}
 
 	private void type(Minecraft client, String text, Stage following) {
@@ -93,18 +151,20 @@ public final class BazaarBuyTask {
 			return;
 		}
 
-		if (++settled < SETTLE_TICKS) {
-			return;
-		}
+		settled++;
 
-		if (overlay != null) {
-			overlay.setValue(text);
-		} else {
-			text.codePoints().forEach(c -> screen.charTyped(new CharacterEvent(c)));
+		if (settled == SETTLE_TICKS) {
+			if (overlay != null) {
+				overlay.setValue(text);
+			} else {
+				text.codePoints().forEach(c -> screen.charTyped(new CharacterEvent(c)));
+			}
+		} else if (settled >= 2 * SETTLE_TICKS) {
+			// Not closed in the same tick as typing: Skyblocker's sign calculator submits the value it
+			// worked out when the sign was last drawn.
+			screen.onClose();
+			next(following);
 		}
-
-		screen.onClose();
-		next(following);
 	}
 
 	/** The search box of Skyblocker's overlay, which replaces the Bazaar's search sign, or null. */
@@ -127,7 +187,7 @@ public final class BazaarBuyTask {
 			return;
 		}
 
-		if (++settled < SETTLE_TICKS) {
+		if (++settled < (stage == Stage.RESULTS ? RESULT_DELAY_TICKS : SETTLE_TICKS)) {
 			return;
 		}
 
@@ -137,13 +197,15 @@ public final class BazaarBuyTask {
 		switch (stage) {
 			case SEARCH -> {
 				if (title.startsWith("bazaar")) {
+					searchMenuId = menu.containerId;
 					click(client, player, menu, searchButton(menu, player), Stage.SEARCH_SIGN);
 				}
 			}
 			case RESULTS -> {
-				// The results title quotes the search, which tells it apart from the main page.
-				if (screen.getTitle().getString().contains("\"")) {
-					click(client, player, menu, find(menu, player, item), Stage.PRODUCT);
+				// The product page is checked for the item's name before anything is bought.
+				if (menu.containerId != searchMenuId && menu.slots.size() > RESULT_SLOT
+						&& !menu.getSlot(RESULT_SLOT).getItem().isEmpty()) {
+					click(client, player, menu, menu.getSlot(RESULT_SLOT), Stage.PRODUCT);
 				}
 			}
 			case PRODUCT -> checkProduct(client, player, menu);
@@ -207,12 +269,24 @@ public final class BazaarBuyTask {
 			} else if (shown != null && shown.intValue() != amount) {
 				error = "the confirm screen shows %d items, not %d.".formatted(shown.intValue(), amount);
 			} else {
-				click(client, player, menu, slot, stage);
-				done = true;
+				click(client, player, menu, slot, Stage.CLOSE);
 			}
 
 			return;
 		}
+	}
+
+	/** Leaves the Bazaar, as Escape would, once the server has had time to answer the purchase. */
+	private void close(Minecraft client, LocalPlayer player) {
+		if (waited < SETTLE_TICKS) {
+			return;
+		}
+
+		if (client.gui.screen() instanceof AbstractContainerScreen<?>) {
+			player.closeContainer();
+		}
+
+		done = true;
 	}
 
 	private void click(Minecraft client, LocalPlayer player, AbstractContainerMenu menu, Slot slot,
